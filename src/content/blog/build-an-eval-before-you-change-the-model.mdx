@@ -1,0 +1,23 @@
+An invoice extractor starts returning totals that look right. Run it on a credit note and the amount comes back positive. The JSON is valid, the number is legible, and the accounting system now thinks you owe money you were meant to get back. A new model can fix that case and quietly break another.
+
+## Start with mistakes that matter
+
+Pick a decision the output feeds. For invoice extraction, that might be whether a record can be posted automatically or needs a person to review it. Start your eval with examples that could change that decision. A credit note, a scanned invoice with faint text, and a document with more than one currency will teach you more about posting risk than three clean copies of the same invoice.
+
+For each example, write down the <InlineAnnotation label="Example expectation" note="For a credit note, the expected amount is negative and the currency is GBP. If the amount cannot be read, the expected outcome is review.">expected outcome</InlineAnnotation> before you run either model. Keep the source document, the expected fields, and the reason for the expectation together so someone else can check your judgment.
+
+## Compare the whole workflow
+
+Run the current model and the candidate against the same documents. Keep the prompt, parser, and validation rules fixed so you can explain which differences came from the model change. Store the parsed output and the final decision for each run.
+
+- **Wrong and posted.** A bad value made it through validation. Inspect these first.
+- **Sent to review.** Check whether the handoff was warranted and how much manual work it created.
+- **Correct and posted.** Look for improvements across document types, especially the ones the old model struggled with.
+
+An overall accuracy score can hide movement between those buckets. A candidate that reads more fields correctly can still be a poor swap if it sends the wrong records through automatically.
+
+## Keep the cases that made you stop
+
+When a real document exposes a failure, add a redacted example to the suite and record what should have happened. Over time those cases become the first things to check whenever the prompt, parser, or model changes.
+
+For the first rollout, give someone a short list of the changed outcomes and ask which they would accept in production. That review turns an eval from a score into a record of what the system is allowed to do.
