@@ -24,14 +24,14 @@ import { useViewMode } from "./view-mode";
 
 /* ───────────────────────── layout wrapper ───────────────────────── */
 
-export function PageView({ children }: { children: ReactNode }) {
+export function PageView({ children, blogRoutes }: { children: ReactNode; blogRoutes: string[] }) {
   const mode = useViewMode();
   const pathname = usePathname();
   const agent = mode === "agent";
 
   return (
     <>
-      {agent && <AgentView key={pathname} route={pathname} />}
+      {agent && <AgentView key={pathname} route={pathname} hasBlogDocument={blogRoutes.includes(pathname)} />}
       <div hidden={agent}>{children}</div>
     </>
   );
@@ -114,19 +114,32 @@ async function copyText(text: string) {
   }
 }
 
-export function AgentView({ route, className }: { route: string; className?: string }) {
-  const doc = agentDocFor(route);
+export function AgentView({ route, hasBlogDocument, className }: { route: string; hasBlogDocument: boolean; className?: string }) {
+  const [blogMarkdown, setBlogMarkdown] = useState<string | null>();
+  const mdPath = mdPathOf(route);
+  useEffect(() => {
+    if (!hasBlogDocument) return;
+
+    const controller = new AbortController();
+    fetch(mdPath, { signal: controller.signal })
+      .then((response) => response.ok ? response.text() : null)
+      .then((source) => { if (!controller.signal.aborted) setBlogMarkdown(source); })
+      .catch(() => { if (!controller.signal.aborted) setBlogMarkdown(null); });
+    return () => controller.abort();
+  }, [hasBlogDocument, mdPath]);
+
+  const markdown = hasBlogDocument ? blogMarkdown : agentDocFor(route)?.markdown;
+  const loading = hasBlogDocument && markdown === undefined;
   const reduceMotion = useReducedMotion();
   const titleId = useId();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const mdPath = mdPathOf(route);
-  const lines = doc?.markdown.split("\n") ?? [];
+  const lines = markdown?.trimEnd().split("\n") ?? [];
 
   const copy = async () => {
-    if (!doc || !(await copyText(doc.markdown))) return;
+    if (!markdown || !(await copyText(markdown))) return;
     setCopied(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 1600);
@@ -148,7 +161,7 @@ export function AgentView({ route, className }: { route: string; className?: str
         text/markdown
       </p>
       <h1 id={titleId} className="mt-5 text-[24px] leading-[1.25] font-normal tracking-[-0.5px] text-foreground">
-        {doc ? "This page, as agents read it." : "No Markdown for this page yet."}
+        {markdown ? "This page, as agents read it." : loading ? "Loading Markdown…" : hasBlogDocument ? "Markdown could not be loaded." : "No Markdown for this page yet."}
       </h1>
       <p className="mt-3 max-w-[58ch] text-[15px] leading-[1.6] text-muted">
         Agents get this instead of the designed page: at <span className="font-mono text-[13px] text-foreground/80">{mdPath}</span>, or
@@ -156,7 +169,7 @@ export function AgentView({ route, className }: { route: string; className?: str
         in <a href="/llms.txt" className="font-mono text-[13px] text-foreground/80 underline decoration-border underline-offset-2 hover:text-accent hover:decoration-accent">/llms.txt</a>.
       </p>
 
-      {doc && (
+      {markdown && (
         <div data-slot="agent-view-source" className="mt-8">
           {/* file bar */}
           <div className="flex items-center justify-between gap-3 bg-black/[0.04] px-4 py-2.5">
@@ -229,10 +242,10 @@ export function AgentView({ route, className }: { route: string; className?: str
 
 /* ───────────────────────── sidebar block ───────────────────────── */
 
-export function ForAgents({ className, ...props }: Omit<ComponentProps<"div">, "children">) {
+export function ForAgents({ className, hasBlogDocument, ...props }: Omit<ComponentProps<"div">, "children"> & { hasBlogDocument: boolean }) {
   const pathname = usePathname();
   const links = [
-    ...(agentDocFor(pathname) ? [{ href: mdPathOf(pathname), label: "This page", meta: mdPathOf(pathname) }] : []),
+    ...(hasBlogDocument || agentDocFor(pathname) ? [{ href: mdPathOf(pathname), label: "This page", meta: mdPathOf(pathname) }] : []),
     { href: "/llms.txt", label: "Every page", meta: "/llms.txt" },
   ];
 

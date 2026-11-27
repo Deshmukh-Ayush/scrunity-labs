@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "cn";
 import { pageSections } from "@/lib/sections";
 import { ForAgents } from "./agent-view";
-import { OnThisPage } from "./on-this-page";
+import { OnThisPage, type Section } from "./on-this-page";
 import { useViewMode, ViewSwitch } from "./view-mode";
 import { Wordmark } from "./wordmark";
 
@@ -54,9 +54,9 @@ export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ blogSections }: { blogSections: Record<string, Section[]> }) {
   const pathname = usePathname();
-  const sections = pageSections[pathname] ?? [];
+  const sections = pageSections[pathname] ?? blogSections[pathname] ?? [];
   const mode = useViewMode();
 
   return (
@@ -72,7 +72,7 @@ export function Sidebar() {
       {mode === "agent" ? (
         <>
           <div className="mt-8 border-t border-dashed border-border" />
-          <ForAgents />
+          <ForAgents hasBlogDocument={pathname === "/blog" || Boolean(blogSections[pathname])} />
         </>
       ) : (
         sections.length > 0 && (

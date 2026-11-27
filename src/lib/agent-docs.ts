@@ -31,7 +31,7 @@ const NAV = `## Site
 - [Home](/index.md): mission, what we do and why work with us
 - [Services](/services.md): what we offer, how we engage and our approach
 - [Process](/process.md): how an engagement unfolds, chapter by chapter
-- [Blog](/blog.md): field notes, coming soon
+- [Blog](/blog.md): field notes on putting frontier AI to work
 - Talk to us: book a call at ${CALENDLY_URL}`;
 
 const home = `# ${SITE_NAME}
@@ -156,27 +156,6 @@ Book a call at ${CALENDLY_URL}. See what we offer on the [services](/services.md
 
 ${NAV}`;
 
-const blog = `# Blog · ${SITE_NAME}
-
-> Field notes, still on the platen. Status: coming soon. No posts are published yet.
-
-We're writing up what we learn putting frontier models into production: what holds, what breaks and what we'd do again. The first posts are being typed now.
-
-## First topics
-
-- LLM evals
-- Document extraction
-- Reliability
-- AI-assisted coding
-- Fine-tuning
-- UI design for AI
-
-## On the workbench
-
-The page shows an interactive typewriter: visitors can type on it, and it types "coming soon. notes from the bench on frontier ai at work." while idle.
-
-${NAV}`;
-
 export const agentDocs: AgentDoc[] = [
   {
     route: "/",
@@ -196,18 +175,12 @@ export const agentDocs: AgentDoc[] = [
     summary: "How an engagement unfolds, from friction to a system in production that keeps improving.",
     markdown: process,
   },
-  {
-    route: "/blog",
-    title: `Blog · ${SITE_NAME}`,
-    summary: "Field notes on putting frontier models to work. Coming soon.",
-    markdown: blog,
-  },
 ];
 
 export const agentDocFor = (route: string) => agentDocs.find((doc) => doc.route === route);
 
 /** The llms.txt index (https://llmstxt.org). */
-export function llmsTxt() {
+export function llmsTxt(additionalDocs: AgentDoc[]) {
   return `# ${SITE_NAME}
 
 > The end-to-end partner that helps companies turn frontier models into measurable business results: AI infrastructure that decreases cost and friction and increases efficiency.
@@ -216,6 +189,6 @@ Every page is also available as Markdown at its \`.md\` URL, or at its own URL w
 
 ## Pages
 
-${agentDocs.map((doc) => `- [${doc.title}](${mdPathOf(doc.route)}): ${doc.summary}`).join("\n")}
+${[...agentDocs, ...additionalDocs].map((doc) => `- [${doc.title}](${mdPathOf(doc.route)}): ${doc.summary}`).join("\n")}
 `;
 }

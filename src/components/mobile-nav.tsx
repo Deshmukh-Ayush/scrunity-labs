@@ -6,12 +6,12 @@ import { Container } from "./container";
 import { Logo, NavLinks } from "./sidebar";
 import { pageSections } from "@/lib/sections";
 import { ForAgents } from "./agent-view";
-import { OnThisPage } from "./on-this-page";
+import { OnThisPage, type Section } from "./on-this-page";
 import { useViewMode, ViewSwitch } from "./view-mode";
 
-export function MobileNav() {
+export function MobileNav({ blogSections }: { blogSections: Record<string, Section[]> }) {
   const pathname = usePathname();
-  const sections = pageSections[pathname] ?? [];
+  const sections = pageSections[pathname] ?? blogSections[pathname] ?? [];
   const mode = useViewMode();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -66,7 +66,7 @@ export function MobileNav() {
           {mode === "agent" ? (
             <>
               <div className="mt-8 border-t border-dashed border-border" />
-              <ForAgents />
+              <ForAgents hasBlogDocument={pathname === "/blog" || Boolean(blogSections[pathname])} />
             </>
           ) : (
             sections.length > 0 && (
