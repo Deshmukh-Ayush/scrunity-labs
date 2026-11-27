@@ -1,70 +1,46 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Typewriter } from "@/components/blog/typewriter/typewriter";
 import { Footer } from "@/components/footer";
 import { Separator } from "@/components/ui/separator";
 import { Heading, Label, Para } from "@/components/utils/texts";
+import { blogPosts, blogSummary, blogTitle } from "@/lib/blog";
 
 export const metadata: Metadata = {
   alternates: { types: { "text/markdown": "/blog.md" } },
-  title: "Blog · Scrunity Labs",
-  description:
-    "Field notes on putting frontier models to work: evals, document extraction, reliability, AI-assisted coding, fine-tuning and interfaces for AI. The first posts are on the way.",
+  title: blogTitle,
+  description: blogSummary,
 };
-
-const topics = [
-  "LLM evals",
-  "Document extraction",
-  "Reliability",
-  "AI-assisted coding",
-  "Fine-tuning",
-  "UI design for AI",
-];
 
 export default function BlogPage() {
   return (
     <>
-      <section id="hero" className="my-12 scroll-mt-14">
-        <p className="flex items-center gap-2.5 font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
-          Blog
-          <span aria-hidden className="h-px w-4 bg-border" />
-          <span className="flex items-center gap-2 text-foreground/70">
-            <span aria-hidden className="relative inline-grid size-[5px] place-items-center">
-              <span className="size-[5px] bg-accent" />
-              <span className="absolute inset-0 animate-ping bg-accent/60 motion-reduce:hidden" />
-            </span>
-            Coming soon
-          </span>
-        </p>
-        <Heading className="mt-5">
-          field notes, <br /> still on the platen.
-        </Heading>
-        <Para className="max-w-[52ch] py-6 leading-[1.5] tracking-[-0.1px]">
-          We&apos;re writing up what we learn putting frontier models into production: what holds, what breaks and
-          what we&apos;d do again. The first posts are being typed now.
-        </Para>
-
-        <div className="flex flex-col gap-3">
-          <p className="eyebrow">First up</p>
-          <ul aria-label="First topics" className="flex flex-wrap gap-1.5">
-            {topics.map((topic) => (
-              <li
-                key={topic}
-                className="bg-black/[0.035] px-2 py-1 font-mono text-[10px] leading-none tracking-wider text-foreground/60 uppercase transition-colors duration-200 hover:bg-accent/[0.08] hover:text-accent"
+      <section id="hero" aria-labelledby="blog-title" className="my-12 scroll-mt-14">
+        <p className="eyebrow">Blog</p>
+        <Heading as="h1" id="blog-title" className="mt-5">Field notes</Heading>
+        <Para className="mt-4 max-w-[52ch] leading-[1.5]">{blogSummary}</Para>
+        <ul className="mt-8 divide-y divide-border border-y border-border">
+          {blogPosts.map(({ route, title, summary, date, dateLabel }) => (
+            <li key={route}>
+              <Link
+                href={route}
+                className="group block py-5 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                {topic}
-              </li>
-            ))}
-          </ul>
-        </div>
+                <time dateTime={date} className="eyebrow">{dateLabel}</time>
+                <Label as="h2" className="mt-2 transition-colors group-hover:text-accent group-focus-visible:text-accent motion-reduce:transition-none">
+                  {title}
+                </Label>
+                <Para className="mt-2 max-w-[56ch] text-[15px] leading-[1.6]">{summary}</Para>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <Separator />
-      <section id="workbench" className="my-12 scroll-mt-14">
-        <Label>On the workbench</Label>
-        <Para className="mt-3 max-w-[56ch] text-[15px] leading-[1.6]">
-          The press is warm. Click the machine and type something; Enter returns the carriage.
-        </Para>
-        <Typewriter className="mt-8" />
+      <section id="workbench" aria-labelledby="workbench-title" className="my-12 scroll-mt-14">
+        <Label as="h2" id="workbench-title">On the workbench</Label>
+        <Typewriter className="mt-6" />
       </section>
       <Footer />
     </>

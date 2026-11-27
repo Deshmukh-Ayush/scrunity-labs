@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Typewriter: the /blog "coming soon" figure, built with the anatomy skill.
+ * Typewriter: the /blog workbench figure, built with the anatomy skill.
  *
  * The static drawing (every solid, line and the card) is generated at build time by
  * scripts/figures/typewriter.mjs into figure.generated.ts. This component only brings it
@@ -13,7 +13,7 @@
  *   rings five characters before the margin, and the margin locks the carriage.
  * - Enter (or the return lever) glides the carriage home and feeds the paper one line;
  *   Backspace steps the carriage back one pitch, as it does on the real thing.
- * - While nobody is typing, an idle tour types the coming-soon note. It pauses on any
+ * - While nobody is typing, an idle tour types the workbench note. It pauses on any
  *   interaction and resumes after a quiet spell. It stops offscreen and when settled.
  * - Under reduced motion there is no tour: the note is already on the sheet and every
  *   part jumps to its target, but typing still works.
@@ -28,7 +28,7 @@ import { FIGURE_HTML, MODEL } from "./figure.generated";
 type Vec3 = readonly [number, number, number];
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const NOTE = ["coming soon.", "notes from the bench on", "frontier ai at work."];
+const NOTE = ["field notes.", "from the workbench", "on frontier ai at work."];
 const STRIKE_UP = 0.05; // s for a bar to reach the platen
 const STRIKE_DOWN = 0.09; // s to fall back to the basket
 const IDLE_RESUME = 6000; // ms of quiet before the tour comes back

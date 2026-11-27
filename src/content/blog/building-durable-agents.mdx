@@ -1,0 +1,212 @@
+A voice agent books a property viewing, the calendar accepts it, and the worker dies before saving the confirmation. When the worker comes back, it sees an unfinished step. If it sends the same request again, it might book the viewing twice.
+
+The calendar has a booking. The workflow has a question mark. That gap is where we’ll start.
+
+## What is a durable AI agent?
+
+A durable AI agent persists enough of its execution state to recover after a worker crash, a deployment, or a long wait. When it resumes, it can reuse recorded work and continue from a known boundary.
+
+Most agents use some form of a loop. The model proposes an action, the application validates and runs the tool, and the result goes back to the model. A model response without a tool request, an explicit stop condition, or an exhausted budget ends the loop. A durable runner can record the model’s proposed action before running the tool, then record the result before asking the model what to do next. <InlineAnnotation label="Navendu Pottekkat’s walkthrough" href="https://navendu.me/posts/durable-agents/" image="https://navendu.me/images/building-durable-agents/watchmaker-banner.jpg">Navendu Pottekkat’s walkthrough</InlineAnnotation> shows this split with Temporal workflows and activities.
+
+<DurableAgentDiagram kind="loop" agentText="The agent loop. Start with the call transcript and booking goal. Run the model and record and validate its output. An invalid action or exhausted budget stops the run or hands it off. A tool request runs the tool, saves its receipt, and loops back to the model. A turn with no tool request returns the answer." />
+
+For a voice agent, we can keep the post-call booking workflow off the live audio path. The workflow starts from a stable call or booking request ID. Once the calendar confirms the booking, the workflow can update the CRM and deliver the confirmation. The call can end while the workflow waits for a response.
+
+### Checkpoints, replay, and automatic recovery
+
+| Mechanism | What you get | What happens after a crash |
+| --- | --- | --- |
+| State checkpoints | Durable snapshots at boundaries such as graph steps | The runner restores saved state and may repeat work in the interrupted step. |
+| Event-history replay | A history of completed operations and their results | The engine reruns orchestration code against recorded results and can retry an unfinished activity. |
+| Automatic recovery | A scheduler or worker mechanism that detects abandoned work and redispatches it | Recovery starts without an operator invoking the run again, subject to the engine’s retry and recovery settings. |
+
+You can have <InlineAnnotation label="Workflow checkpoint" note="A saved boundary the runner can restore. Work inside the interrupted step may still run again.">checkpoints</InlineAnnotation> and still need a process to find and restart stuck runs. You can have a replay engine and still retry the operation that timed out. When evaluating a stack, ask which work gets recorded, who notices that the worker died, and what the next worker will execute. <InlineAnnotation label="Developer’s Digest’s crash experiment" href="https://www.developersdigest.tech/blog/durable-ai-agent-frameworks-compared-2026" image="https://www.developersdigest.tech/og/blog/durable-ai-agent-frameworks-compared-2026?title=Durable+AI+Agent+Frameworks+Compared%3A+One+Run%2C+Four+Stacks&amp;subtitle=AI+Agents">Developer’s Digest’s crash experiment</InlineAnnotation> shows this with a LangGraph node that runs twice. <InlineAnnotation label="Temporal’s activity documentation" href="https://docs.temporal.io/activities" image="https://docs.temporal.io/img/og/531857e7207a6678.jpg">Temporal’s activity documentation</InlineAnnotation> describes the recovery boundary for replay.
+
+On a replay-based engine, keep orchestration deterministic. The workflow should schedule the same operations in the same order for the same recorded history. Network and model calls belong in activities or durable steps. Use the runtime’s replay-safe clock or random APIs where available. A completed model step can replay its <InlineAnnotation label="Recorded model result" note="Replay can supply the saved result of a completed model turn without making another model call.">**recorded answer**</InlineAnnotation>. An interrupted model call can run again and incur cost. <InlineAnnotation label="AWS Lambda durable execution concepts" href="https://docs.aws.amazon.com/lambda/latest/dg/durable-basic-concepts.html">AWS Lambda durable execution concepts</InlineAnnotation>.
+
+## Why retries can create duplicate bookings
+
+The interesting crash happens after the calendar commits the booking and before the workflow records the receipt. From the workflow’s point of view, a timeout at that moment looks a lot like a request that never reached the calendar. A local “sent” flag has the same problem. Write it before the call and you can suppress a booking that never happened. Write it after the call and the crash can arrive before the flag does.
+
+<DurableAgentDiagram kind="retry" agentText="The booking commit gap. The worker saves a booking intent and action key, then the calendar commits the booking. The worker crashes before saving the receipt. A new worker loads the intent and retries the same key. The calendar returns the existing booking ID, which the worker saves as its receipt." />
+
+An <InlineAnnotation label="Idempotency key" note="Reuse the same key and payload for retries of one booking intent. Give a separate viewing its own key.">**idempotency key**</InlineAnnotation> identifies one business action across attempts. Create it before the first write and reuse it with the same payload. A retry counter, timestamp, or newly generated model tool-call ID can change between attempts. If duplicate webhooks can launch separate runs for the same booking, deduplicate at intake or derive the key from the same underlying booking intent. A second viewing gets its own intent.
+
+Check the provider’s contract. Which endpoint accepts the key? How long does it retain it? What happens if the same key arrives with a different payload? For example, Stripe documents that keys can be removed after they’re at least 24 hours old. A delayed retry needs a reconciliation path if it can outlive the provider’s key retention. <InlineAnnotation label="Stripe’s idempotency contract" href="https://docs.stripe.com/api/idempotent_requests">Stripe’s idempotency contract</InlineAnnotation> and <InlineAnnotation label="AWS’s step idempotency guide" href="https://docs.aws.amazon.com/lambda/latest/dg/durable-execution-idempotency.html">AWS’s step idempotency guide</InlineAnnotation>.
+
+If the destination supports a unique client reference, you can reconcile against the original action and rely on destination-side uniqueness for retries. If all you have is a search endpoint, an empty result can be stale or race with a pending write. After an ambiguous timeout on an API with no reliable deduplication or reconciliation, route the action for review.
+
+An <InlineAnnotation label="Transactional outbox" note="Save the database change and the event to be dispatched in the same transaction. Consumers still deduplicate deliveries.">outbox</InlineAnnotation> can write your database change and the intent to publish an event in one transaction. The dispatcher can still publish the event twice, so the recipient needs deduplication. A <InlineAnnotation label="Saga compensation" note="A later failure can trigger a separate compensating action, such as cancelling an already confirmed booking.">saga</InlineAnnotation> can compensate for a completed action, for example by cancelling a booking if a later required step fails. Cancellation is another action with its own retry policy and idempotency key.
+
+## What a durable agent needs to remember
+
+The data needed to resume and the data needed to explain a decision overlap. We keep three kinds of state explicit.
+
+| State | What we’d record for the booking agent |
+| --- | --- |
+| Workflow progress | Run ID, original goal, workflow version, step outputs, pending approvals, action keys, and receipts. |
+| Model context | Prompt revision, model and settings, tool schema revision, and the ordered records and tool results supplied to that turn. |
+| Business state | The booking ID and current status from the calendar, and the CRM record that references it. |
+
+If the agent consults availability or policy before proposing a slot, give retrieved records a stable order, including a tie-breaker for equal scores. Store the assembled input where policy allows, or reference immutable versions of the records. A live pointer to “the latest policy” can tell you what the policy is today while obscuring what the agent saw yesterday.
+
+Keep model context within a deliberate token budget. Store large artifacts outside the workflow history and pass references to them. Encrypt sensitive payloads, redact traces, and set retention for snapshots. A saved input lets you inspect or rerun a decision under comparable conditions. A fresh model call can still return a different answer. <InlineAnnotation label="Inngest’s guide to durable context management" href="https://www.inngest.com/blog/building-durable-agents" image="https://www.inngest.com/assets/blog/building-durable-agents/cover.png">Inngest’s guide to durable context management</InlineAnnotation>.
+
+Put a ceiling on model turns, tool calls, elapsed time, and spend. Use <InlineAnnotation label="Retry budget" note="Set an overall limit and account for retries at both the SDK and workflow levels.">bounded retries</InlineAnnotation> with backoff and jitter for transient failures. Fail fast on invalid arguments or permissions. Check SDK and runtime retry policies together. If a client makes three total attempts inside an activity that can itself run three times, one logical tool call can become nine HTTP requests. Track the workflow ID, step ID, attempt, latency, token spend, and the receipt or error category so you can spot that multiplication in a trace. <InlineAnnotation label="Inngest’s error-handling docs" href="https://www.inngest.com/docs/durable-execution/guides-and-advanced/error-handling" image="https://www.inngest.com/api/og?title=Error%20Handling%20%26%20Retries%20in%20Inngest&amp;v=5">Inngest’s error-handling docs</InlineAnnotation>.
+
+## A runnable crash test with Python and SQLite
+
+One SQLite file stores workflow checkpoints. A second file acts as the calendar API and enforces uniqueness on the action key. The planning function returns a fixture so you can reproduce the crash without an API key or a model bill.
+
+Save the block as `booking.py` and run it in a fresh directory with Python 3.10 or later. Each command starts a separate process.
+
+```python
+import argparse
+import json
+import os
+from contextlib import closing
+from sqlite3 import connect
+from uuid import uuid4
+
+RUN_ID = "tenant-7:call-842:primary-viewing"
+
+
+def checkpoint(db, name, action):
+    row = db.execute(
+        "SELECT result FROM steps WHERE name = ?", (name,)
+    ).fetchone()
+    if row is not None:
+        return json.loads(row[0])
+
+    result = action()
+    with db:
+        db.execute("INSERT INTO steps VALUES (?, ?)", (name, json.dumps(result)))
+    return result
+
+
+def calendar_book(db, key, intent):
+    payload = json.dumps(intent, sort_keys=True)
+    with db:
+        db.execute("INSERT INTO attempts DEFAULT VALUES")
+        db.execute(
+            "INSERT INTO bookings VALUES (?, ?, ?) ON CONFLICT (key) DO NOTHING",
+            (key, payload, str(uuid4())),
+        )
+        original, booking_id = db.execute(
+            "SELECT payload, booking_id FROM bookings WHERE key = ?", (key,)
+        ).fetchone()
+        if original != payload:
+            raise ValueError("Action key was reused with a different booking")
+    return booking_id
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", choices=("crash", "resume", "status"))
+    mode = parser.parse_args().mode
+
+    with closing(connect("workflow.sqlite")) as workflow:
+        with closing(connect("calendar.sqlite")) as calendar:
+            workflow.execute(
+                "CREATE TABLE IF NOT EXISTS steps "
+                "(name TEXT PRIMARY KEY, result TEXT NOT NULL)"
+            )
+            calendar.execute(
+                "CREATE TABLE IF NOT EXISTS bookings "
+                "(key TEXT PRIMARY KEY, payload TEXT, booking_id TEXT)"
+            )
+            calendar.execute("CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY)")
+
+            if mode == "status":
+                steps = workflow.execute("SELECT name FROM steps ORDER BY rowid")
+                print("Workflow checkpoints:", ", ".join(name for (name,) in steps))
+                attempts = calendar.execute("SELECT count(*) FROM attempts").fetchone()[0]
+                bookings = calendar.execute("SELECT count(*) FROM bookings").fetchone()[0]
+                print("Calendar attempts:", attempts)
+                print("Calendar bookings:", bookings)
+                return
+
+            def plan():
+                print("Planning viewing")
+                return {
+                    "key": f"{RUN_ID}:book",
+                    "listing": "BPL-208",
+                    "slot": "2026-12-01T11:30:00+05:30",
+                }
+
+            saved = checkpoint(workflow, "plan", plan)
+            intent = {"listing": saved["listing"], "slot": saved["slot"]}
+
+            def book():
+                booking_id = calendar_book(calendar, saved["key"], intent)
+                if mode == "crash":
+                    print("Calendar committed", booking_id, flush=True)
+                    os._exit(75)  # Kill the worker after commit, before the receipt.
+                return booking_id
+
+            receipt = checkpoint(workflow, "book", book)
+            print("Confirmed", receipt)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+```bash
+python booking.py crash
+python booking.py status
+python booking.py resume
+python booking.py status
+python booking.py resume
+```
+
+The first command exits with status 75. At that point, `plan` is the only checkpoint and the calendar has one booking. After recovery, the calendar has **two attempts and one booking**, both calls return the same booking ID, and `Planning viewing` appears only once. The last command reads the saved receipt and makes no new calendar call.
+
+This test isolates the commit gap. It uses one workflow run, one worker at a time, a manual restart, and a mock calendar with permanent key retention. A production runner needs run isolation, worker ownership, bounded retries, and a way to re-drive abandoned work. Your real calendar decides how deduplication works.
+
+## Human approvals and multi-agent workflows
+
+Suppose the agent wants to book outside business hours. The workflow can persist the proposal and park at an approval step. Store the approval ID, the exact <InlineAnnotation label="Approval scope" note="An approval applies to the proposal the reviewer saw. A changed slot or payload needs a fresh decision.">action version</InlineAnnotation>, an expiry, and the decision. Check the reviewer’s identity and permissions server-side, deduplicate repeat callbacks, and revalidate availability before booking. A proposal change goes through review again.
+
+<DurableAgentDiagram kind="approval" agentText="The approval gate. Persist the proposal and queue it for review. Rejection or expiry closes or hands off the run. Approval triggers an availability check. Book an available slot with the saved key, or send a new proposal for review if the slot is gone." />
+
+If the other system supports a webhook, use a callback to wake the run. If it only exposes a status endpoint, poll with a durable timer, backoff, and a deadline. AWS’s prior authorization example uses both patterns in one workflow. A physician decision arrives by callback. An insurer decision is checked by polling with waits between checks. <InlineAnnotation label="AWS’s multi-agent workflow walkthrough" href="https://aws.amazon.com/blogs/compute/building-fault-tolerant-multi-agent-ai-workflows-with-aws-lambda-durable-functions/" image="https://d2908q01vomqb2.cloudfront.net/1b6453892473a467d07372d45eb05abc2031647a/2026/06/16/fault-tolerant-multi-flow-featured-image.png">AWS’s multi-agent workflow walkthrough</InlineAnnotation>.
+
+You can apply the same boundaries to parallel work. An availability check and a read-only CRM lookup can run as separate branches. Each gets a named step and its own retry policy. The parent joins the results and leaves the calendar write to one step. Before introducing child agents, decide which branches are required, what a partial answer looks like, and which worker owns each write.
+
+A workflow may resume after you’ve shipped new code. Test the histories and approval snapshots still in circulation. Keep older workers available where the engine supports version routing, or use its supported patching or state migration mechanism. Preserve the action key across upgrades. Changing recorded step names or order can break replay, so test the upgrade against old histories. <InlineAnnotation label="Temporal’s Python versioning guide" href="https://docs.temporal.io/develop/python/versioning" image="https://docs.temporal.io/img/og/2e6870d7876bd1cb.jpg">Temporal’s Python versioning guide</InlineAnnotation>.
+
+## Choosing a durable execution stack in November 2026
+
+Pick the layer where your team wants to own recovery. A graph can give you state and explicit branching. A durable execution engine can also detect lost work and dispatch it again. Frameworks that wrap an engine inherit its recovery rules, so verify behavior for the SDK and runner you deploy.
+
+| Stack | What it makes durable | What to verify |
+| --- | --- | --- |
+| LangGraph | Graph progress with a persistent checkpointer. Python’s `sync` mode persists state before proceeding to the next step. | How abandoned runs are restarted in your deployment. An interrupted node starts from the top on approval resume. <InlineAnnotation label="Checkpointers" href="https://docs.langchain.com/oss/python/langgraph/checkpointers" image="https://langchain-5e9cc07a.mintlify.site/_mintlify/api/og/v2?division=Capabilities&amp;title=Checkpointers&amp;description=LangGraph+checkpointers+save+graph+state+as+checkpoints+at+each+step%2C+enabling+persistence%2C+human-in-the-loop%2C+and+fault-tolerant+execution.&amp;theme=f35197f94eda06999e44c5f5&amp;signature=f520887d2282413e9fe64a0445a5b291af277529fa3d08d1997ca9b371a7232c">Checkpointers</InlineAnnotation> · <InlineAnnotation label="Interrupts" href="https://docs.langchain.com/oss/python/langgraph/interrupts" image="https://langchain-5e9cc07a.mintlify.site/_mintlify/api/og/v2?division=Capabilities&amp;title=Interrupts&amp;theme=f35197f94eda06999e44c5f5&amp;signature=63f0d7d75cf69c50db38ab7d35dd2b9acebc10b7136e90d58ab2f241e3a74ecc">Interrupts</InlineAnnotation> |
+| Mastra | Persistent workflow snapshots and configurable checkpointing for durable agents. | Whether you enabled durable-agent recovery and what your storage adapter and engine support. <InlineAnnotation label="Durable agents" href="https://mastra.ai/docs/harness/durable-agents" image="https://mastra.ai/api/og/page?title=Durable+agents+%7C+Long-running+agents">Durable agents</InlineAnnotation> |
+| Pydantic AI or OpenAI Agents SDK with a durable engine | Model and tool boundaries defined by the integration. Pydantic AI supports engines such as Temporal and DBOS. The OpenAI Agents SDK also offers serializable approval state. | Which operations the integration records. Configure a durable runner for crash recovery between approval points. <InlineAnnotation label="Pydantic AI on DBOS" href="https://pydantic.dev/docs/ai/capabilities/durable_execution/dbos" image="https://pydantic.dev/docs/og/ai/capabilities/durable_execution/dbos.png">Pydantic AI on DBOS</InlineAnnotation> · <InlineAnnotation label="OpenAI Agents SDK runners" href="https://openai.github.io/openai-agents-python/running_agents/">OpenAI Agents SDK runners</InlineAnnotation> |
+| Inngest | Named function steps with persisted results, independent retries, and waits. | Which tools share a step. Smaller steps give each side effect its own retry boundary. <InlineAnnotation label="Inngest steps" href="https://www.inngest.com/docs/learn/inngest-steps" image="https://www.inngest.com/api/og?title=Steps%20%26%20Primitives%20%7C%20Durable%20Units%20of%20Work&amp;v=5">Inngest steps</InlineAnnotation> |
+| Vercel WorkflowAgent | AI SDK model turns and tool calls coordinated within durable workflows. | Where execution data lives and how you handle retries for tools with external effects. <InlineAnnotation label="WorkflowAgent" href="https://ai-sdk.dev/docs/agents/workflow-agent" image="https://ai-sdk.dev/og/agents/workflow-agent/image.png">WorkflowAgent</InlineAnnotation> |
+| AWS Lambda durable functions | Handler replay with durable steps, timers, callbacks, and polling. | How invocation deduplication and step idempotency interact with the event source and destination. <InlineAnnotation label="Lambda durable execution" href="https://docs.aws.amazon.com/lambda/latest/dg/durable-basic-concepts.html">Lambda durable execution</InlineAnnotation> |
+
+Mastra’s November 17 release notes describe a workflow recovery loop with leader election for default-engine runs and broker redelivery for supported evented workflows. The durable-agent docs describe an opt-in path through `recovery.durableAgents: 'auto'`. Check both when evaluating an October comparison against a November deployment. <InlineAnnotation label="Mastra release notes" href="https://github.com/mastra-ai/mastra/releases/tag/%40mastra/core%401.84.0" image="https://opengraph.githubassets.com/f2c157d52880d9675afffa3ddd204d04937746f49a234edacfcfacb09cf79ec1/mastra-ai/mastra/releases/tag/%40mastra/core%401.84.0">Mastra release notes</InlineAnnotation> · <InlineAnnotation label="Durable-agent recovery" href="https://mastra.ai/docs/harness/durable-agents" image="https://mastra.ai/api/og/page?title=Durable+agents+%7C+Long-running+agents">Durable-agent recovery</InlineAnnotation>.
+
+AWS announced operator pause and resume on November 17, with resumption on the same function version, plus early deletion of completed execution data. On November 19 it announced OpenTelemetry tracing across steps, waits, callbacks, and chained invocations for the TypeScript, Python, and Java SDKs. An operator can pause a run during a provider outage and use its trace to see where execution stopped. <InlineAnnotation label="AWS execution management" href="https://aws.amazon.com/about-aws/whats-new/2026/11/lambda-durable-pause-delete/">AWS execution management</InlineAnnotation> · <InlineAnnotation label="AWS OpenTelemetry support" href="https://aws.amazon.com/about-aws/whats-new/2026/11/lambda-durable-otel/">AWS OpenTelemetry support</InlineAnnotation>.
+
+## FAQ
+
+### Do durable AI agents execute tool calls exactly once?
+
+A runner can reuse a tool result after recording it. A tool attempt can still repeat if the worker dies before recording completion. To get one business effect, use a supported idempotency key, a destination-side unique constraint for the same intent, or a transaction that covers the write and the receipt.
+
+### Can I build a durable AI agent without Temporal?
+
+Yes. A database-backed graph or a job queue plus persisted step results can be enough. You’ll need a recovery path, an owner for stuck runs, and a way to make external writes safe to retry. An execution engine can manage the scheduling and recovery mechanics as that workload grows.
+
+### Can an agent wait two days for approval and survive a deploy?
+
+Yes, if the runner persists the wait and you retain a compatible workflow version or migration path. Set an expiry and revalidate time-sensitive facts on resume. A calendar slot from two days ago might already be gone.
+
+### How do I test agent durability before shipping?
+
+Pick one external write and force the worker to exit after the destination commits it. Recover in a fresh process, verify the destination has one record, and run with the same input to check that earlier model calls stay checkpointed. Then try duplicate approval callbacks and a deploy between pause and resume. In the booking test, use the calendar’s record count and booking ID as your assertions.

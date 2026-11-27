@@ -1,0 +1,68 @@
+[data-blog-prose] {
+  font-size: 17px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+[data-blog-prose] > :is(p, ul, ol, pre, blockquote, figure) + :is(p, ul, ol, pre, blockquote, figure) {
+  margin-top: 1rem;
+}
+
+[data-blog-prose] > :is(h2, h3, h4, h5, h6) {
+  margin-block: 2rem 0.75rem;
+  scroll-margin-top: 3.5rem;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+[data-blog-prose] > h2 { font-size: 24px; letter-spacing: -0.5px; }
+[data-blog-prose] > h3 { font-size: 20px; }
+[data-blog-prose] :is(ul, ol) { padding-inline-start: 1.5rem; }
+[data-blog-prose] ul { list-style-type: disc; }
+[data-blog-prose] ol { list-style-type: decimal; }
+[data-blog-prose] li + li { margin-top: 0.375rem; }
+
+[data-blog-prose] :is(p, li) a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+[data-blog-prose] :is(pre, :not(pre) > code) {
+  background: rgb(0 0 0 / 0.04);
+  font-size: 0.875em;
+}
+
+[data-blog-prose] pre { overflow-x: auto; padding: 1rem; }
+[data-blog-prose] :not(pre) > code { padding: 0.1em 0.25em; }
+
+[data-blog-prose] > blockquote {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 1rem;
+}
+
+[data-blog-prose] > hr { margin-block: 2rem; }
+
+[data-blog-prose] > [data-blog-table] {
+  margin-block: 1.5rem;
+  overflow-x: auto;
+  border-block: 1px solid var(--border);
+}
+
+[data-blog-prose] > [data-blog-table]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[data-blog-prose] table {
+  width: 100%;
+  min-width: 32rem;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+[data-blog-prose] :is(th, td) { padding: 0.75rem; text-align: start; vertical-align: top; }
+[data-blog-prose] :is(th, td):first-child { width: 23%; }
+[data-blog-prose] tr + tr, [data-blog-prose] tbody { border-top: 1px solid var(--border); }
+[data-blog-prose] th { background: rgb(0 0 0 / 0.025); font-weight: 500; }

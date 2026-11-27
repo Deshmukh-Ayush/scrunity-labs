@@ -348,8 +348,7 @@ function tin() {
 const svg = k.figureSvg({
   width: WIDTH,
   height: HEIGHT,
-  label:
-    "A portable typewriter on a bench plate: round keys on stems, a basket of typebars, two ribbon spools, and a carriage with a knurled platen, paper bail, margin scale and return lever. A sheet stands in the platen and a stack of blank paper waits beside it.",
+  label: "Typewriter with a paper carriage and moving keys",
   body: [plate(), tin(), body(), carriage(), front(), keyboard(), stack()],
 });
 
@@ -386,7 +385,6 @@ const plateHtml = k.plateHtml({
     { mark: "raised", label: "Twenty-seven keys and a space bar on stems" },
     { mark: "edge", label: "The carriage steps one pitch left per character" },
   ],
-  caption: `A portable typewriter on a bench plate. Each key throws its typebar from the basket to the platen and the carriage escapes one pitch to the left, so the margin scale reads the column against a fixed pointer. ${COLS} characters fit between the margins; the bell rings ${COLS - BELL_AT} before the end, and the return lever brings the carriage home and feeds the paper one line.`,
   body: `<div class="iso-stage tw-stage" tabindex="0" role="group" aria-label="Typewriter. Type to write on the sheet; Enter returns the carriage, Backspace steps it back.">${svg}<span class="tw-sr" role="status" aria-live="polite" data-status></span></div>`,
 });
 
