@@ -1,0 +1,61 @@
+[data-blog-diagram] {
+  margin-block: 1.75rem;
+  padding: 0.875rem clamp(0.5rem, 2vw, 1rem);
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
+[data-blog-diagram] svg {
+  display: block;
+  width: min(100%, 500px);
+  height: auto;
+  margin: 0.5rem auto 0;
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+.diagram-node {
+  fill: color-mix(in srgb, var(--accent) 6%, var(--background));
+  stroke: color-mix(in srgb, var(--accent) 21%, var(--border));
+}
+
+.diagram-node[data-decision="true"] {
+  fill: var(--background);
+  stroke: var(--accent);
+  stroke-dasharray: 3 2;
+}
+
+.diagram-edge,
+.diagram-lifeline {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.15;
+  stroke-linejoin: round;
+}
+
+.diagram-lifeline {
+  stroke: var(--border);
+  stroke-dasharray: 3 3;
+}
+
+.diagram-arrowhead { fill: var(--muted); }
+
+.diagram-node-text {
+  fill: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.diagram-edge-text {
+  fill: var(--foreground);
+  stroke: var(--background);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 12px;
+}
+
+.diagram-interruption {
+  fill: color-mix(in srgb, var(--accent) 8%, var(--background));
+  stroke: color-mix(in srgb, var(--accent) 25%, var(--border));
+  stroke-dasharray: 4 3;
+}

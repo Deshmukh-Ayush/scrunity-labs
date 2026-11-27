@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import createMDX from "@next/mdx";
 
 // Requests that should get a page's Markdown instead of its HTML: anything that asks for
 // text/markdown, and the AI crawlers and assistants that fetch pages on a user's behalf.
@@ -11,6 +12,7 @@ const wantsMarkdown = [
 ];
 // a top-level page path: lower-case letters and dashes only, so assets and /_next never match
 const PAGE = ":slug([a-z][a-z-]*)";
+const BLOG_POST = "/blog/:post([a-z0-9]+(?:-[a-z0-9]+)*)";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -34,6 +36,8 @@ const nextConfig: NextConfig = {
       // matching after a rewrite, so every page rule comes before the root rules: otherwise
       // "/" → "/md" would match a page rule again and become "/md/md".
       beforeFiles: [
+        { source: `${BLOG_POST}.md`, destination: "/md/blog/:post" },
+        ...wantsMarkdown.map((has) => ({ source: BLOG_POST, has, destination: "/md/blog/:post" })),
         { source: "/index.md", destination: "/md" },
         { source: `/${PAGE}.md`, destination: "/md/:slug" },
         ...wantsMarkdown.map((has) => ({ source: `/${PAGE}`, has, destination: "/md/:slug" })),
@@ -45,4 +49,11 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+const withMDX = createMDX({
+  options: {
+    remarkPlugins: ["remark-gfm"],
+    rehypePlugins: [["rehype-slug", { prefix: "post-" }]],
+  },
+});
+
+export default withMDX(nextConfig);

@@ -1,11 +1,11 @@
 import { cn } from 'cn';
 import React from 'react'
 
-export const Heading = ({ children, className }: { children: React.ReactNode; className?: string }) => {
+export const Heading = ({ as: Tag = "div", children, className, id }: { as?: "div" | "h1"; children: React.ReactNode; className?: string; id?: string }) => {
   return (
-    <div className={cn("text-[40px] leading-[1.25] tracking-[-1.2px] font-normal text-foreground",  className)}>
+    <Tag id={id} className={cn("text-[40px] leading-[1.25] tracking-[-1.2px] font-normal text-foreground",  className)}>
       {children}
-    </div>
+    </Tag>
   )
 }
 
@@ -17,11 +17,11 @@ export const SubHeading = ({ children, className }: { children: React.ReactNode;
   )
 }
 
-export const Label = ({ children, className }: { children: React.ReactNode; className?: string }) => {
+export const Label = ({ as: Tag = "div", children, className, id }: { as?: "div" | "h2"; children: React.ReactNode; className?: string; id?: string }) => {
   return (
-    <div className={cn("text-[24px] leading-[1.25] tracking-[-0.5px] font-normal text-foreground",  className)}>
+    <Tag id={id} className={cn("text-[24px] leading-[1.25] tracking-[-0.5px] font-normal text-foreground",  className)}>
       {children}
-    </div>
+    </Tag>
   )
 }
 
